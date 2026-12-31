@@ -478,13 +478,27 @@
         .wz-dokument-box {
             background: #ffffff !important;
             color: #000000 !important;
-            padding: 30px;
+            padding: 18px 20px;
             border: 2px solid #000000 !important;
-            border-radius: 8px;
+            border-radius: 6px;
             font-family: Arial, sans-serif;
             margin-bottom: 20px;
+            width: 100%;
+            max-width: 740px;
+            box-sizing: border-box;
+            overflow: visible;
         }
-        .wz-dokument-box table { border-collapse: collapse !important; width: 100%; margin-top: 20px; min-width: 0; }
+        .wz-dokument-box table {
+            border-collapse: collapse !important;
+            width: 100%;
+            table-layout: fixed;
+            margin-top: 16px;
+            min-width: 0;
+        }
+        .wz-dokument-box th, .wz-dokument-box td {
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
         .wz-dokument-box th, .wz-dokument-box td { border: 1px solid #000000 !important; padding: 8px !important; color: #000000 !important; }
         .wz-dokument-box th { background-color: #f2f2f2 !important; font-weight: bold; }
 
@@ -2138,14 +2152,44 @@
 
     function pobierzPDF(nazwaPliku) {
         const element = document.getElementById('pdf-content');
+        if (!element) return;
+
+        const host = document.createElement('div');
+        host.style.position = 'fixed';
+        host.style.left = '-10000px';
+        host.style.top = '0';
+        host.style.width = '754px';
+        host.style.background = '#ffffff';
+        host.style.zIndex = '-1';
+
+        const clone = element.cloneNode(true);
+        clone.style.width = '754px';
+        clone.style.maxWidth = '754px';
+        clone.style.margin = '0';
+        clone.style.padding = '16px 18px';
+        clone.style.boxSizing = 'border-box';
+        clone.style.minHeight = '420px';
+
+        host.appendChild(clone);
+        document.body.appendChild(host);
+
         const opt = {
-            margin:       10,
+            margin:       [8, 8, 8, 8],
             filename:     `Dokument_${nazwaPliku}.pdf`,
             image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  { scale: 2, useCORS: true },
+            html2canvas:  {
+                scale: 2,
+                useCORS: true,
+                scrollX: 0,
+                scrollY: 0,
+                windowWidth: 794
+            },
             jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
         };
-        html2pdf().set(opt).from(element).save();
+
+        html2pdf().set(opt).from(clone).save().finally(() => {
+            host.remove();
+        });
     }
 </script>
 </body>
