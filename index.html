@@ -2155,36 +2155,26 @@
         if (!element) return;
 
         const host = document.createElement('div');
-        host.style.position = 'fixed';
-        host.style.left = '-10000px';
-        host.style.top = '0';
-        host.style.width = '754px';
-        host.style.background = '#ffffff';
-        host.style.zIndex = '-1';
+        host.style.cssText = 'position:fixed;left:0;top:0;width:720px;background:#ffffff;opacity:0;pointer-events:none;z-index:-1;';
 
         const clone = element.cloneNode(true);
-        clone.style.width = '754px';
-        clone.style.maxWidth = '754px';
-        clone.style.margin = '0';
-        clone.style.padding = '16px 18px';
-        clone.style.boxSizing = 'border-box';
-        clone.style.minHeight = '420px';
+        clone.style.cssText = 'width:720px;max-width:720px;margin:0;padding:12px 14px;box-sizing:border-box;background:#ffffff;color:#000000;';
 
         host.appendChild(clone);
         document.body.appendChild(host);
 
         const opt = {
-            margin:       [8, 8, 8, 8],
-            filename:     `Dokument_${nazwaPliku}.pdf`,
-            image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  {
-                scale: 2,
+            margin: [6, 6, 6, 6],
+            filename: `Dokument_${nazwaPliku}.pdf`,
+            image: { type: 'jpeg', quality: 0.95 },
+            html2canvas: {
+                scale: 1.5,
                 useCORS: true,
                 scrollX: 0,
                 scrollY: 0,
-                windowWidth: 794
+                windowWidth: 740
             },
-            jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
         };
 
         html2pdf().set(opt).from(clone).save().finally(() => {
