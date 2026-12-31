@@ -120,6 +120,38 @@
         .wz-dokument-box th, .wz-dokument-box td { border: 1px solid #000000 !important; padding: 8px !important; color: #000000 !important; }
         .wz-dokument-box th { background-color: #f2f2f2 !important; font-weight: bold; }
 
+
+        .ac-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+            margin-top: 15px;
+        }
+        .ac-tile {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 6px;
+            padding: 12px 14px;
+        }
+        .ac-tile .ac-label {
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            opacity: 0.75;
+            margin-bottom: 4px;
+        }
+        .ac-tile .ac-val {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--text);
+        }
+        .ac-meta {
+            font-size: 0.85rem;
+            opacity: 0.75;
+            margin-bottom: 10px;
+        }
+
         @media print {
             body * { visibility: hidden; }
             #sekcja-podgladu-print, #sekcja-podgladu-print * { visibility: visible; }
@@ -166,10 +198,10 @@
             <h2>❄️ Klimatyzacja — szybki wynik</h2>
             <p>Wpisz auto, rocznik i silnik. Wynik pojawi się poniżej (bez tabeli i bez zapisywania do bazy).</p>
             <div class="grid-2">
-                <input type="text" id="ac-auto" placeholder="np. Mercedes W211 E320 2004 M112">
+                <input type="text" id="ac-auto" placeholder="np. Mercedes W211 E320 2004 M112" onkeydown="if(event.key==='Enter') pobierzACNaStronie()">
                 <button type="button" class="btn-primary" onclick="pobierzACNaStronie()">Szukaj</button>
             </div>
-            <div id="ac-wynik" class="section-box" style="margin-top:15px; display:none; white-space:pre-line;"></div>
+            <div id="ac-wynik" class="section-box" style="margin-top:15px; display:none;"></div>
         </div>
     </div>
 
@@ -643,6 +675,44 @@
 
     const AC_WORKER_URL = "https://soft-cell-10e9.mariuszszmidt11.workers.dev";
 
+    function escapeHtmlAC(s) {
+        return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function renderKafelkiAC(auto, tekst) {
+        const linie = tekst
+            .split(/\r?\n/)
+            .map(l => l.replace(/^[-*•]\s*/, '').trim())
+            .filter(Boolean);
+
+        const pola = [
+            { key: 'czynnik', label: 'Czynnik', icon: '🧪' },
+            { key: 'gramy', label: 'Gramy', icon: '⚖️' },
+            { key: 'olej', label: 'Olej', icon: '🛢️' },
+            { key: 'typ oleju', label: 'Typ oleju', icon: '💧' },
+        ];
+
+        const dopasowane = pola.map(p => {
+            const traf = linie.find(l => l.toLowerCase().startsWith(p.key + ':'));
+            const wartosc = traf ? traf.slice(p.key.length + 1).trim() : '—';
+            return { ...p, wartosc };
+        });
+
+        const maWszystkie = dopasowane.some(d => d.wartosc !== '—');
+        if (!maWszystkie) {
+            return `<div class="ac-meta">Pojazd: <b>${escapeHtmlAC(auto)}</b></div><div style="white-space:pre-line;">${escapeHtmlAC(tekst)}</div>`;
+        }
+
+        const karty = dopasowane.map(d => `
+            <div class="ac-tile">
+                <div class="ac-label">${d.icon} ${d.label}</div>
+                <div class="ac-val">${escapeHtmlAC(d.wartosc)}</div>
+            </div>
+        `).join('');
+
+        return `<div class="ac-meta">Pojazd: <b>${escapeHtmlAC(auto)}</b></div><div class="ac-grid">${karty}</div>`;
+    }
+
     async function pobierzACNaStronie() {
         const auto = document.getElementById('ac-auto').value.trim();
         const box = document.getElementById('ac-wynik');
@@ -655,7 +725,7 @@
         }
 
         box.style.display = 'block';
-        box.textContent = 'Szukam...';
+        box.innerHTML = '⏳ Szukam danych...';
 
         try {
             const res = await fetch(AC_WORKER_URL, {
@@ -667,12 +737,12 @@
             let data;
             try { data = JSON.parse(text); } catch { data = { raw: text }; }
             if (!res.ok) {
-                box.textContent = `Błąd ${res.status}: ${data.error || ''} | ${data.details || data.raw || text}`;
+                box.innerHTML = `<span style="color:var(--danger); font-weight:700;">Błąd ${res.status}:</span> ${escapeHtmlAC(data.error || '')} | ${escapeHtmlAC(data.details || data.raw || text)}`;
                 return;
             }
-            box.textContent = data.odpowiedz || 'Brak wyniku.';
+            box.innerHTML = renderKafelkiAC(auto, data.odpowiedz || 'Brak wyniku.');
         } catch (e) {
-            box.textContent = 'Błąd połączenia: ' + e.message;
+            box.innerHTML = `<span style="color:var(--danger); font-weight:700;">Błąd połączenia:</span> ${escapeHtmlAC(e.message)}`;
         }
     }
 
