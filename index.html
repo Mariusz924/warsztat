@@ -654,147 +654,131 @@
         if(tabId === 'tab-ustawienia') wczytajWystawce();
     }
 
-    // SYSTEM AUTOMATYCZNEGO IMPORTU WZ Z HURTOWNI (IziMoto / Moto-Profil)
-    function parsujLiczbe(tekst) {
-        if (!tekst) return 0;
-        const oczyszczony = tekst.toString().replace(/\s/g, '').replace(',', '.').replace(/[^0-9.\-]/g, '');
-        const liczba = parseFloat(oczyszczony);
-        return isNaN(liczba) ? 0 : liczba;
-    }
-
+    // SYSTEM AUTOMATYCZNEGO IMPORTU WZ Z HURTOWNI
     function przetworzWklejonyTekst() {
         const tekst = document.getElementById('import-tekst-area').value;
-        if (!tekst.trim()) return alert('Wklej najpierw tekst z hurtowni!');
+        if(!tekst.trim()) return alert('Wklej najpierw tekst z hurtowni!');
 
         tempImportList = [];
-        const linie = tekst.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+        const linie = tekst.split('\n');
+        
+        let aktualnyKod = '';
+        let aktualnaNazwa = '';
+        let aktualnaIlosc = 1;
+        let aktualnaCena = 0;
 
-        // Tryb 1: Format tekstowy z etykietami (Kod:, Ilość:, Cena:)
-        if (tekst.includes('Kod:') || (tekst.includes('Ilość:') && tekst.includes('Cena:'))) {
-            let aktualnyKod = '';
-            let aktualnaNazwa = '';
-            let aktualnaIlosc = 1;
-            let aktualnaCena = 0;
+        linie.forEach(linia => {
+            const l = linia.trim();
+            if(l.startsWith('Kod:')) {
+                aktualnyKod = l.replace('Kod:', '').split('/')[0].trim();
+            } else if(l.includes('Ilość:') || l.includes('Cena:')) {
+                const iloscMatch = l.match(/Ilość:\s*(\d+)/i);
+                if(iloscMatch) aktualnaIlosc = parseInt(iloscMatch[1]);
 
-            linie.forEach(l => {
-                if (l.startsWith('Kod:')) {
-                    aktualnyKod = l.replace('Kod:', '').split('/')[0].trim();
-                } else if (l.includes('Ilość:') || l.includes('Cena:')) {
-                    const iloscMatch = l.match(/Ilo[śs][ćc]:\s*([\d.,]+)/i);
-                    if (iloscMatch) aktualnaIlosc = parsujLiczbe(iloscMatch[1]) || 1;
-
-                    const cenaMatch = l.match(/Cena(?:\s+netto)?:\s*([\d\s,.]+)/i);
-                    if (cenaMatch) aktualnaCena = parsujLiczbe(cenaMatch[1]);
-
-                    if (aktualnyKod || aktualnaNazwa) {
-                        tempImportList.push({
-                            sku: aktualnyKod || ('SKU-' + Date.now()),
-                            nazwa: aktualnaNazwa || 'Część zamienna',
-                            ilosc: aktualnaIlosc,
-                            cena: aktualnaCena
-                        });
-                        aktualnyKod = '';
-                        aktualnaNazwa = '';
-                        aktualnaIlosc = 1;
-                        aktualnaCena = 0;
-                    }
-                } else if (l.length > 2 && !l.includes('Na fakturze:') && !l.includes('Numer magazynowy:')) {
-                    aktualnaNazwa = aktualnaNazwa ? (aktualnaNazwa + ' ' + l) : l;
+                const cenaMatch = l.match(/Cena:\s*([\d\s,.]+)/i);
+                if(cenaMatch) {
+                    let cStr = cenaMatch[1].replace('zł','').replace(/\s/g,'').replace(',','.');
+                    aktualnaCena = parseFloat(cStr) || 0;
                 }
-            });
-        } else {
-            // Tryb 2: Tabela skopiowana prosto z przeglądarki w IziMoto (TAB lub ;)
-            linie.forEach(l => {
-                if (l.toLowerCase().startsWith('lp') && l.toLowerCase().includes('nazwa')) return;
 
-                const cols = l.includes('\t')
-                    ? l.split('\t').map(c => c.replace(/"/g, '').trim())
-                    : l.split(';').map(c => c.replace(/"/g, '').trim());
-
-                if (cols.length >= 3) {
-                    const bezLp = /^\d+\.?$/.test(cols[0]) ? cols.slice(1) : cols;
-                    const sku = bezLp[0] || ('SKU-' + Date.now());
-                    const nazwa = bezLp[1] || 'Część z hurtowni';
-                    const ilosc = parsujLiczbe(bezLp[2]) || 1;
-                    const cena = parsujLiczbe(bezLp[3] || 0);
-
-                    if (sku && nazwa) {
-                        tempImportList.push({ sku, nazwa, ilosc, cena });
-                    }
+                if(aktualnyKod || aktualnaNazwa) {
+                    tempImportList.push({
+                        sku: aktualnyKod || ('SKU-' + Date.now()),
+                        nazwa: aktualnaNazwa || 'Część zamienna',
+                        ilosc: aktualnaIlosc,
+                        cena: aktualnaCena
+                    });
+                    aktualnyKod = '';
+                    aktualnaNazwa = '';
                 }
-            });
-        }
+            } else if(l.length > 2 && !l.includes('Na fakturze:') && !l.includes('Numer magazynowy:')) {
+                if(!aktualnaNazwa) aktualnaNazwa = l;
+                else aktualnaNazwa += ' ' + l;
+            }
+        });
 
         renderPodgladImportu();
     }
 
     function wgrajPlikCSV() {
         const fileInput = document.getElementById('import-csv-file');
-        if (!fileInput.files.length) return alert('Wybierz najpierw plik CSV!');
-
+        if(!fileInput.files.length) return alert('Wybierz najpierw plik CSV!');
+        
         const file = fileInput.files[0];
         const reader = new FileReader();
 
         reader.onload = function(e) {
-            document.getElementById('import-tekst-area').value = e.target.result;
-            przetworzWklejonyTekst();
+            const lines = e.target.result.split('\n');
+            tempImportList = [];
+
+            lines.forEach((line, idx) => {
+                if(idx === 0 || !line.trim()) return; 
+                const cols = line.split(/[,;]/);
+                if(cols.length >= 3) {
+                    tempImportList.push({
+                        sku: cols[0] ? cols[0].replace(/"/g,'').trim() : 'SKU-'+Date.now(),
+                        nazwa: cols[1] ? cols[1].replace(/"/g,'').trim() : 'Część z CSV',
+                        ilosc: parseInt(cols[2]) || 1,
+                        cena: parseFloat(cols[3] ? cols[3].replace(',','.').replace(/"/g,'') : 0) || 0
+                    });
+                }
+            });
+            renderPodgladImportu();
         };
 
-        reader.readAsText(file, 'UTF-8');
+        reader.readAsText(file);
     }
 
     function renderPodgladImportu() {
         const tbody = document.getElementById('tabela-import-podglad');
         tbody.innerHTML = '';
-        if (tempImportList.length === 0) {
-            document.getElementById('import-wyniki-box').style.display = 'none';
-            alert('Nie udało się wyciągnąć pozycji. Upewnij się, że wklejony tekst zawiera kody, ilości i ceny.');
+        if(tempImportList.length === 0) {
+            alert('Nie udało się wyciągnąć pozycji. Upewnij się, że wklejony tekst zawiera kody i ceny.');
             return;
         }
 
-        tempImportList.forEach((item, index) => {
+        tempImportList.forEach(item => {
             tbody.innerHTML += `
                 <tr>
-                    <td><input type="text" value="${item.sku}" onchange="tempImportList[${index}].sku = this.value"></td>
-                    <td><input type="text" value="${item.nazwa}" onchange="tempImportList[${index}].nazwa = this.value"></td>
-                    <td><input type="number" min="1" step="1" value="${item.ilosc}" onchange="tempImportList[${index}].ilosc = parseFloat(this.value) || 1"></td>
-                    <td><input type="number" min="0" step="0.01" value="${parseFloat(item.cena).toFixed(2)}" onchange="tempImportList[${index}].cena = parseFloat(this.value) || 0"></td>
+                    <td><b>${item.sku}</b></td>
+                    <td>${item.nazwa}</td>
+                    <td>${item.ilosc} szt.</td>
+                    <td>${item.cena.toFixed(2)} zł</td>
                 </tr>
             `;
         });
         document.getElementById('import-wyniki-box').style.display = 'block';
     }
 
-    async function zatwierdzImportDoMagazynu() {
+    function zatwierdzImportDoMagazynu() {
         let dodane = 0;
         let zaktualizowane = 0;
 
         tempImportList.forEach(imp => {
-            const skuSzukane = (imp.sku || '').trim().toLowerCase();
-            const istniejacy = magazyn.find(m => (m.sku || '').trim().toLowerCase() === skuSzukane && skuSzukane !== '');
-            if (istniejacy) {
-                istniejacy.ilosc = (parseFloat(istniejacy.ilosc) || 0) + (parseFloat(imp.ilosc) || 0);
-                if (imp.cena > 0) istniejacy.cena = parseFloat(imp.cena);
+            const istniejący = magazyn.find(m => m.sku.toLowerCase() === imp.sku.toLowerCase());
+            if(istniejący) {
+                istniejący.ilosc += imp.ilosc;
+                istniejący.cena = imp.cena; 
                 zaktualizowane++;
             } else {
                 magazyn.push({
-                    id: Date.now() + Math.floor(Math.random() * 10000),
-                    sku: imp.sku.trim(),
-                    nazwa: imp.nazwa.trim(),
+                    id: Date.now() + Math.random(),
+                    sku: imp.sku,
+                    nazwa: imp.nazwa,
                     zamienniki: '',
-                    ilosc: parseFloat(imp.ilosc) || 1,
-                    cena: parseFloat(imp.cena) || 0
+                    ilosc: imp.ilosc,
+                    cena: imp.cena
                 });
                 dodane++;
             }
         });
 
-        await saveToCloud();
+        saveToCloud();
         alert(`Sukces! Dodano nowych części: ${dodane}, zaktualizowano stanów/cen: ${zaktualizowane}`);
         tempImportList = [];
         document.getElementById('import-wyniki-box').style.display = 'none';
         document.getElementById('import-tekst-area').value = '';
-        switchTab('tab-magazyn', document.querySelector('.tab-btn'));
+        switchTab('tab-magazyn');
     }
 
     function skanujKod(kod) {
