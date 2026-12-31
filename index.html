@@ -160,28 +160,16 @@
         <div id="print-area"></div>
     </div>
 
-    <!-- ZAKŁADKA: BAZA KLIMATYZACJI (NOWOŚĆ) -->
+    <!-- ZAKŁADKA: KLIMATYZACJA (TYLKO WYNIK AI, BEZ TABELI I BEZ ZAPISU) -->
     <div id="tab-klimatyzacja" class="tab-content">
         <div class="card">
-            <h2>❄️ Pełna Europejska Baza Napełniania Klimatyzacji</h2>
-            <p>Dostęp do oficjalnych danych dotyczących ilości czynnika chłodniczego (R134a / R1234yf) oraz olejów sprężarkowych (PAG / POE) dla wszystkich marek i modeli samochodów z Europy.</p>
-            
-            <div class="section-box" style="text-align: center; padding: 30px; background: rgba(2, 132, 199, 0.05); border: 2px dashed #0284c7;">
-                <h3 style="margin-top: 0; color: #0284c7;">🚀 Baza Danych MAHLE A/C Tool (Europejska)</h3>
-                <p>Kliknij poniższy przycisk, aby otworzyć oficjalną, corocznie aktualizowaną wyszukiwarkę pojemności czynnika i oleju w nowym oknie:</p>
-                <a href="https://ac-tool.mahle.com" target="_blank" class="btn-primary" style="display: inline-block; text-decoration: none; font-size: 1.1rem; padding: 14px 28px; background: #0284c7; border-radius: 6px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                    🌐 Otwórz pełną bazę klimatyzacji (MAHLE A/C Tool)
-                </a>
+            <h2>❄️ Klimatyzacja — szybki wynik</h2>
+            <p>Wpisz auto, rocznik i silnik. Wynik pojawi się poniżej (bez tabeli i bez zapisywania do bazy).</p>
+            <div class="grid-2">
+                <input type="text" id="ac-auto" placeholder="np. Mercedes W211 E320 2004 M112">
+                <button type="button" class="btn-primary" onclick="pobierzACNaStronie()">Szukaj</button>
             </div>
-
-            <div class="section-box">
-                <h3>📚 Pobierz oficjalne tabele pojemności w plikach PDF (Do wydruku do warsztatu)</h3>
-                <p>Możesz pobierać i zapisać na dysku kompletne spisy napełnień klimatyzacji przygotowane przez czołowych producentów:</p>
-                <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-top: 15px;">
-                    <a href="https://www.nrf.eu/pl/filling-chart/" target="_blank" class="btn-secondary" style="text-decoration: none; padding: 10px 15px;">📄 Pobierz Tabela Napełniania NRF (PDF)</a>
-                    <a href="https://www.nissens.com/ac-fillings" target="_blank" class="btn-secondary" style="text-decoration: none; padding: 10px 15px;">📄 Pobierz Katalog Nissens AC Fillings (PDF)</a>
-                </div>
-            </div>
+            <div id="ac-wynik" class="section-box" style="margin-top:15px; display:none; white-space:pre-line;"></div>
         </div>
     </div>
 
@@ -580,10 +568,20 @@
     window.dokumentyWZ = [];
     window.szybkiePozycje = [];
     window.klienci = [];
+    window.bazaKlimatyzacji = [];
     window.wystawca = { nazwa: 'Warsztat Samochodowy', adres: '', nip: '' };
     window.koszykWZ = [];
     window.edytowanyWZId = null;
     window.tempImportList = [];
+
+
+    const domyslnaBazaKlimatyzacji = [
+        { id: 101, pojazd: "Mercedes-Benz W211 E320 (2004, M112)", czynnik: "R134a - 590 g", olej: "PAG 46 - 120 ml" },
+        { id: 102, pojazd: "Mercedes-Benz W124 E200 Diesel (1994)", czynnik: "R134a - 850 g", olej: "PAG 46 - 135 ml" },
+        { id: 103, pojazd: "BMW E65 (7er)", czynnik: "R134a - 750 g", olej: "PAG 46 - 150 ml" },
+        { id: 104, pojazd: "VW Crafter (2E / SY)", czynnik: "R134a - 620 g", olej: "PAG 46 - 140 ml" },
+        { id: 105, pojazd: "VW Golf VII", czynnik: "R1234yf - 500 g", olej: "PAG 46 - 100 ml" }
+    ];
 
     onSnapshot(docRef, (docSnap) => {
         if (docSnap.exists()) {
@@ -592,18 +590,21 @@
             window.dokumentyWZ = data.dokumentyWZ || [];
             window.szybkiePozycje = data.szybkiePozycje || [];
             window.klienci = data.klienci || [];
+            window.bazaKlimatyzacji = (data.bazaKlimatyzacji && data.bazaKlimatyzacji.length) ? data.bazaKlimatyzacji : domyslnaBazaKlimatyzacji.slice();
             window.wystawca = data.wystawca || window.wystawca;
 
             window.renderMagazyn();
             window.renderHistoria();
             window.renderSzybkie();
             window.renderKlienci();
+            window.renderKlimatyzacja();
             window.renderRaporty();
             window.wczytajWystawce();
             window.loadSelectTowar();
             window.loadSelectKlienci();
             window.loadDatalist();
         } else {
+            window.bazaKlimatyzacji = domyslnaBazaKlimatyzacji.slice();
             window.saveToCloud();
         }
     });
@@ -615,6 +616,7 @@
                 dokumentyWZ: window.dokumentyWZ,
                 szybkiePozycje: window.szybkiePozycje,
                 klienci: window.klienci,
+                bazaKlimatyzacji: window.bazaKlimatyzacji,
                 wystawca: window.wystawca
             });
         } catch (e) {
@@ -636,6 +638,37 @@
     function zamknijPodgladWZ() {
         document.getElementById('sekcja-podgladu-print').style.display = 'none';
         document.getElementById('print-area').innerHTML = '';
+    }
+
+
+    const AC_WORKER_URL = "https://soft-cell-10e9.mariuszszmidt11.workers.dev";
+
+    async function pobierzACNaStronie() {
+        const auto = document.getElementById('ac-auto').value.trim();
+        const box = document.getElementById('ac-wynik');
+        if (!auto) return alert('Wpisz auto i rocznik.');
+
+        if (!AC_WORKER_URL || AC_WORKER_URL.includes("WKLEJ_TU")) {
+            box.style.display = 'block';
+            box.textContent = 'Wklej najpierw swój adres Workera w zmiennej AC_WORKER_URL w pliku index.html.';
+            return;
+        }
+
+        box.style.display = 'block';
+        box.textContent = 'Szukam...';
+
+        try {
+            const res = await fetch(AC_WORKER_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ auto })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+            box.textContent = data.odpowiedz || 'Brak wyniku.';
+        } catch (e) {
+            box.textContent = 'Błąd połączenia: ' + e.message;
+        }
     }
 
     function switchTab(tabId, btn) {
