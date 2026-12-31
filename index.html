@@ -6,6 +6,7 @@
     <title>System Warsztatowy | Chmura Firebase</title>
     <!-- Biblioteka html2pdf do generowania czystych plików PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     
     <!-- ZABEZPIECZENIE HASŁEM -->
     <script>
@@ -2151,149 +2152,167 @@
     }
 
     function pobierzPDF(nazwaPliku) {
-        const wzIdMatch = (document.getElementById('print-area')?.innerHTML || '').match(/DOKUMENT WZ:\s*([^<]+)/);
+        const printArea = document.getElementById('print-area');
+        const wzIdMatch = (printArea?.innerHTML || '').match(/DOKUMENT WZ:\s*([^<]+)/);
         const nrDok = wzIdMatch ? wzIdMatch[1].trim() : nazwaPliku;
         const wz = (window.dokumentyWZ || []).find(w => (w.numer || '').replace(/\//g, '_') === nazwaPliku || w.numer === nrDok);
 
-        const jspdfLib = window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : (window.html2pdf && window.html2pdf.jsPDF ? window.html2pdf.jsPDF : null);
-
-        // Fallback to native print if jsPDF is unavailable
-        if (!jspdfLib) {
-            window.print();
-            return;
-        }
-
-        const doc = new jspdfLib({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-        const pageW = 210;
-        const margin = 12;
-        const contentW = pageW - margin * 2;
-        let y = 16;
-
-        // Helper for Polish diacritics in built-in jsPDF Helvetica
         const pl = (str) => String(str || '')
             .replace(/ą/g, 'a').replace(/ć/g, 'c').replace(/ę/g, 'e').replace(/ł/g, 'l')
             .replace(/ń/g, 'n').replace(/ó/g, 'o').replace(/ś/g, 's').replace(/ź/g, 'z').replace(/ż/g, 'z')
             .replace(/Ą/g, 'A').replace(/Ć/g, 'C').replace(/Ę/g, 'E').replace(/Ł/g, 'L')
             .replace(/Ń/g, 'N').replace(/Ó/g, 'O').replace(/Ś/g, 'S').replace(/Ź/g, 'Z').replace(/Ż/g, 'Z');
 
-        const numer = wz ? wz.numer : nazwaPliku;
-        const data = wz ? wz.data : '';
-        const status = wz ? (wz.statusPlatnosci || 'Zaplacone') : '';
-        const odbiorca = wz ? wz.odbiorca : 'Klient Detaliczny';
-        const pojazd = wz ? wz.pojazd : '-';
-        const pozycje = wz && Array.isArray(wz.pozycje) ? wz.pozycje : [];
+        const buildAndSave = (JsPDFCtor) => {
+            const doc = new JsPDFCtor({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+            const pageW = 210;
+            const margin = 12;
+            const contentW = pageW - margin * 2;
+            let y = 16;
 
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(16);
-        doc.text(pl(`DOKUMENT WZ: ${numer}`), pageW / 2, y, { align: 'center' });
-        y += 7;
+            const numer = wz ? wz.numer : nrDok;
+            const data = wz ? wz.data : new Date().toLocaleDateString('pl-PL');
+            const status = wz ? (wz.statusPlatnosci || 'Zaplacone') : 'Zaplacone';
+            const odbiorca = wz ? wz.odbiorca : 'Klient Detaliczny';
+            const pojazd = wz ? wz.pojazd : '-';
+            const pozycje = wz && Array.isArray(wz.pozycje) ? wz.pozycje : [];
 
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.text(pl(`Data wystawienia: ${data}   |   Status: ${status}`), pageW / 2, y, { align: 'center' });
-        y += 6;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(16);
+            doc.text(pl(`DOKUMENT WZ: ${numer}`), pageW / 2, y, { align: 'center' });
+            y += 7;
 
-        doc.setDrawColor(0);
-        doc.setLineWidth(0.5);
-        doc.line(margin, y, pageW - margin, y);
-        y += 7;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(pl(`Data wystawienia: ${data}   |   Status: ${status}`), pageW / 2, y, { align: 'center' });
+            y += 6;
 
-        const wFirma = window.wystawca || {};
-        doc.setFont('helvetica', 'bold');
-        doc.text('WYSTAWCA:', margin, y);
-        doc.text('ODBIORCA:', margin + contentW / 2 + 4, y);
-        y += 5;
+            doc.setDrawColor(0);
+            doc.setLineWidth(0.5);
+            doc.line(margin, y, pageW - margin, y);
+            y += 7;
 
-        doc.setFont('helvetica', 'normal');
-        const wystawcaLines = [
-            pl(wFirma.nazwa || 'Warsztat Samochodowy'),
-            wFirma.adres ? pl(wFirma.adres) : '',
-            wFirma.nip ? pl('NIP: ' + wFirma.nip) : ''
-        ].filter(Boolean);
-
-        const odbiorcaLines = [
-            pl(odbiorca),
-            pl('Pojazd / VIN: ' + pojazd)
-        ];
-
-        const maxInfoLines = Math.max(wystawcaLines.length, odbiorcaLines.length);
-        for (let i = 0; i < maxInfoLines; i++) {
-            if (wystawcaLines[i]) doc.text(wystawcaLines[i], margin, y);
-            if (odbiorcaLines[i]) doc.text(odbiorcaLines[i], margin + contentW / 2 + 4, y);
+            const wFirma = window.wystawca || {};
+            doc.setFont('helvetica', 'bold');
+            doc.text('WYSTAWCA:', margin, y);
+            doc.text('ODBIORCA:', margin + contentW / 2 + 4, y);
             y += 5;
-        }
-        y += 4;
 
-        // Table header
-        const cols = [
-            { title: 'Lp.', w: 12, align: 'center' },
-            { title: 'Nazwa towaru / uslugi', w: 94, align: 'left' },
-            { title: 'Ilosc', w: 22, align: 'center' },
-            { title: 'Cena netto', w: 29, align: 'right' },
-            { title: 'Wartosc netto', w: 29, align: 'right' }
-        ];
+            doc.setFont('helvetica', 'normal');
+            const wystawcaLines = [
+                pl(wFirma.nazwa || 'Warsztat Samochodowy'),
+                wFirma.adres ? pl(wFirma.adres) : '',
+                wFirma.nip ? pl('NIP: ' + wFirma.nip) : ''
+            ].filter(Boolean);
 
-        const drawRow = (cells, isHeader) => {
-            const wrapped = cells.map((txt, idx) => doc.splitTextToSize(pl(txt), cols[idx].w - 4));
-            const maxLines = Math.max(...wrapped.map(w => w.length), 1);
-            const rowH = maxLines * 5 + 4;
+            const odbiorcaLines = [
+                pl(odbiorca),
+                pl('Pojazd / VIN: ' + pojazd)
+            ];
 
-            if (y + rowH > 275) {
-                doc.addPage();
-                y = 18;
+            const maxInfoLines = Math.max(wystawcaLines.length, odbiorcaLines.length);
+            for (let i = 0; i < maxInfoLines; i++) {
+                if (wystawcaLines[i]) doc.text(wystawcaLines[i], margin, y);
+                if (odbiorcaLines[i]) doc.text(odbiorcaLines[i], margin + contentW / 2 + 4, y);
+                y += 5;
             }
+            y += 4;
 
-            let x = margin;
-            for (let i = 0; i < cols.length; i++) {
-                if (isHeader) {
-                    doc.setFillColor(240, 240, 240);
-                    doc.rect(x, y, cols[i].w, rowH, 'FD');
-                } else {
-                    doc.rect(x, y, cols[i].w, rowH, 'S');
+            const cols = [
+                { title: 'Lp.', w: 12, align: 'center' },
+                { title: 'Nazwa towaru / uslugi', w: 94, align: 'left' },
+                { title: 'Ilosc', w: 22, align: 'center' },
+                { title: 'Cena netto', w: 29, align: 'right' },
+                { title: 'Wartosc netto', w: 29, align: 'right' }
+            ];
+
+            const drawRow = (cells, isHeader) => {
+                const wrapped = cells.map((txt, idx) => doc.splitTextToSize(pl(txt), cols[idx].w - 4));
+                const maxLines = Math.max(...wrapped.map(w => w.length), 1);
+                const rowH = maxLines * 5 + 4;
+
+                if (y + rowH > 275) {
+                    doc.addPage();
+                    y = 18;
                 }
-                doc.setFont('helvetica', isHeader ? 'bold' : 'normal');
-                doc.setFontSize(isHeader ? 9.5 : 9);
 
-                const lines = wrapped[i];
-                for (let l = 0; l < lines.length; l++) {
-                    const ty = y + 4.2 + l * 5;
-                    if (cols[i].align === 'center') {
-                        doc.text(lines[l], x + cols[i].w / 2, ty, { align: 'center' });
-                    } else if (cols[i].align === 'right') {
-                        doc.text(lines[l], x + cols[i].w - 2, ty, { align: 'right' });
+                let x = margin;
+                for (let i = 0; i < cols.length; i++) {
+                    if (isHeader) {
+                        doc.setFillColor(240, 240, 240);
+                        doc.rect(x, y, cols[i].w, rowH, 'FD');
                     } else {
-                        doc.text(lines[l], x + 2, ty, { align: 'left' });
+                        doc.rect(x, y, cols[i].w, rowH, 'S');
                     }
+                    doc.setFont('helvetica', isHeader ? 'bold' : 'normal');
+                    doc.setFontSize(isHeader ? 9.5 : 9);
+
+                    const lines = wrapped[i];
+                    for (let l = 0; l < lines.length; l++) {
+                        const ty = y + 4.2 + l * 5;
+                        if (cols[i].align === 'center') {
+                            doc.text(lines[l], x + cols[i].w / 2, ty, { align: 'center' });
+                        } else if (cols[i].align === 'right') {
+                            doc.text(lines[l], x + cols[i].w - 2, ty, { align: 'right' });
+                        } else {
+                            doc.text(lines[l], x + 2, ty, { align: 'left' });
+                        }
+                    }
+                    x += cols[i].w;
                 }
-                x += cols[i].w;
+                y += rowH;
+            };
+
+            drawRow(cols.map(c => c.title), true);
+
+            let suma = 0;
+            pozycje.forEach((p, idx) => {
+                const ilosc = parseInt(p.ilosc, 10) || 1;
+                const cena = parseFloat(p.cena) || 0;
+                const wartosc = parseFloat(p.wartosc) || (cena * ilosc);
+                suma += wartosc;
+
+                drawRow([
+                    String(idx + 1),
+                    p.nazwa || '',
+                    `${ilosc} szt.`,
+                    `${cena.toFixed(2)} zl`,
+                    `${wartosc.toFixed(2)} zl`
+                ], false);
+            });
+
+            if (pozycje.length === 0) {
+                const box = document.getElementById('pdf-content');
+                if (box && box.innerText.trim()) {
+                    const lines = doc.splitTextToSize(pl(box.innerText.trim()), contentW);
+                    doc.text(lines.slice(0, 40), margin, y + 4);
+                    y += Math.min(lines.length, 40) * 5 + 8;
+                }
             }
-            y += rowH;
+
+            y += 8;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text(pl(`Razem wartosc netto: ${suma.toFixed(2)} zl`), pageW - margin, y, { align: 'right' });
+
+            doc.save(`Dokument_${nazwaPliku}.pdf`);
         };
 
-        drawRow(cols.map(c => c.title), true);
+        const existingCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+        if (existingCtor) {
+            buildAndSave(existingCtor);
+            return;
+        }
 
-        let suma = 0;
-        pozycje.forEach((p, idx) => {
-            const ilosc = parseInt(p.ilosc, 10) || 1;
-            const cena = parseFloat(p.cena) || 0;
-            const wartosc = parseFloat(p.wartosc) || (cena * ilosc);
-            suma += wartosc;
-
-            drawRow([
-                String(idx + 1),
-                p.nazwa || '',
-                `${ilosc} szt.`,
-                `${cena.toFixed(2)} zl`,
-                `${wartosc.toFixed(2)} zl`
-            ], false);
-        });
-
-        y += 8;
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(12);
-        doc.text(pl(`Razem wartosc netto: ${suma.toFixed(2)} zl`), pageW - margin, y, { align: 'right' });
-
-        doc.save(`Dokument_${nazwaPliku}.pdf`);
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+        script.onload = () => {
+            const ctor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+            if (ctor) buildAndSave(ctor);
+            else window.print();
+        };
+        script.onerror = () => window.print();
+        document.head.appendChild(script);
     }
 </script>
 </body>
